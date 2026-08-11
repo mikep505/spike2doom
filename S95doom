@@ -1,0 +1,57 @@
+#!/bin/sh
+# Doom startup script for Stern Spike 2 (game-agnostic version)
+# NOTE: For sound to work, the game's audio amp must be initialized via
+#       the node bus at least once. We do this by briefly launching the
+#       pinball game's own binaries, then killing them before Doom starts.
+
+DUMP=/dump
+DOOM_BIN=$DUMP/doom_spike2
+WAD=$DUMP/freedoom1.wad
+LOG=$DUMP/doom.log
+
+for ko in 8188eu 8192eu 8812bu; do
+    if [ -e /usr/local/spike/$ko.ko ]; then
+        insmod /usr/local/spike/$ko.ko 2>/dev/null
+    fi
+done
+
+mkdir -p "$DUMP/log"
+
+if [ ! -f "$DOOM_BIN" ]; then exit 1; fi
+if [ ! -f "$WAD" ]; then exit 1; fi
+
+chmod +x "$DOOM_BIN"
+
+# Auto-detect this board's game directory instead of hardcoding
+# /games/godzilla_le like the Godzilla LE version did.
+GAME_DIR=""
+for d in /games/*/; do
+    if [ -f "${d}game" ] && [ -f "${d}conagent" ]; then
+        GAME_DIR="${d%/}"
+        break
+    fi
+done
+
+if [ -n "$GAME_DIR" ]; then
+    echo "$(date): using game dir $GAME_DIR for amp init" >> "$DUMP/log/doom_boot.log"
+    "$GAME_DIR/conagent" > /dev/null 2>&1 &
+    sleep 2
+    "$GAME_DIR/game" > /dev/null 2>&1 &
+    GAME_PID=$!
+    sleep 20
+    kill -9 $GAME_PID 2>/dev/null
+    sleep 1
+    pkill boot_display 2>/dev/null
+    echo "$(date): amp init done, starting Doom" >> "$DUMP/log/doom_boot.log"
+else
+    echo "$(date): WARNING - no /games/*/game + conagent found, skipping amp init (audio may not work)" >> "$DUMP/log/doom_boot.log"
+fi
+
+while true; do
+    echo "$(date): Starting Doom" >> "$DUMP/log/doom_boot.log"
+    "$DOOM_BIN" -iwad "$WAD" > "$LOG" 2>&1
+    echo "$(date): Doom exited, restarting in 3s" >> "$DUMP/log/doom_boot.log"
+    sleep 3
+done &
+
+echo "$(date): Doom monitor started" >> "$DUMP/log/doom_boot.log"

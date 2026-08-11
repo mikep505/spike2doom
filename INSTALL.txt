@@ -1,0 +1,66 @@
+Spike 2 Doom + SSH — manual SD card install
+=============================================
+
+Files in this folder:
+  doom_spike2      - Doom binary (ARMv7 hard-float, static ALSA-linked, freshly
+                      built from current source, matches the confirmed-working
+                      build from the Godzilla LE box)
+  freedoom1.wad (zipped)     - free/open-source IWAD (Ultimate Doom-compatible, no
+                      shareware licensing questions)
+  S95doom           - boot script, starts Doom at S95 runlevel
+  dropbearmulti     - custom static-linked dropbear SSH server (armhf),
+                      password auth compiled OUT — key-auth only
+  S98dropbear       - boot script, starts the SSH daemon at S98 runlevel
+  authorized_keys   - this machine's public key (map@Glasstower), needed so
+                      you can SSH in
+
+Assumes the same i.MX6 / ARMv7 Cortex-A9 hardware and rootfs layout as the
+Godzilla LE Spike 2 (rootfs read-only, /dump writable+persistent ext4,
+/etc/rc5.d driven boot). Adjust paths below if this board differs.
+
+1. Mount the new image's rootfs (e.g. via a card reader on a Linux box, or
+   loop-mount the image file) and locate the writable persistent partition
+   equivalent to /dump on the reference box.
+
+2. Copy onto that writable partition (call it $DUMP below):
+     doom_spike2      -> $DUMP/doom_spike2
+     freedoom1.wad     -> $DUMP/freedoom1.wad
+     dropbearmulti     -> $DUMP/dropbearmulti
+   chmod +x on doom_spike2 and dropbearmulti.
+
+3. Copy the two boot scripts into /etc/rc5.d on the rootfs:
+     S95doom      -> /etc/rc5.d/S95doom
+     S98dropbear  -> /etc/rc5.d/S98dropbear
+   chmod +x both. CHECK FIRST whether S95/S98 numbers collide with existing
+   scripts on this image (the reference box uses S95<game> and S98dropbear
+   itself) — rename to an unused number if needed, rc scripts run in
+   numeric order.
+
+4. S95doom auto-detects the game's binaries under /games/*/game and
+   /games/*/conagent to do the audio-amp-init trick (briefly launch the real
+   game to wake the amp via the node bus, then kill it before starting
+   Doom). This only works if this board's game lives under /games/<name>/
+   with those two binary names — check the actual path on this image and
+   edit GAME_DIR detection in S95doom if it differs.
+
+5. authorized_keys: dropbear reads ~/.ssh/authorized_keys for whichever
+   Unix user you SSH in as, based on that account's real home directory.
+   Password auth is disabled in this build, so you MUST get this file in
+   place before rebooting or you'll have no way in over SSH.
+     - Find a user account on this image with a writable home dir (or make
+       one writable / symlink it onto $DUMP).
+     - Create <home>/.ssh/ (mode 700) and put authorized_keys inside
+       (mode 600), contents = the authorized_keys file in this package.
+
+6. Default SSH port is 22222 (matches the reference box) — edit the "-p"
+   line in S98dropbear if you want a different port.
+
+7. Boot the board with this SD card. From remote machine:
+     ssh -p 22222 -i \id_ed##### <user>@<new-board-ip>
+   Once in, Doom should already be running on the framebuffer via S95doom
+   (restarts automatically if it exits — see $DUMP/log/doom_boot.log).
+   Dropbear logs its own startup line to $DUMP/log/dropbear_boot.log.
+
+Known limitation carried over from the reference box: sound not working, native pinball
+switch-matrix input (flippers etc.) is not wired up yet — only a USB
+keyboard plugged into the board's USB port works as Doom input for now.

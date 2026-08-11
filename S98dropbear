@@ -1,0 +1,27 @@
+#!/bin/sh
+# Dropbear SSH server startup for Stern Spike 2 (custom-built, static, key-auth only)
+#
+# PREREQUISITE: whichever user account you plan to log in as must have a
+# writable home directory containing .ssh/authorized_keys. If home dirs live
+# on a read-only rootfs on this image, either bind-mount/symlink that user's
+# home dir to somewhere on $DUMP first, or log in as a user whose home is
+# already on a writable partition. Password auth is compiled out of this
+# dropbear build, so a working authorized_keys is the only way in.
+
+DUMP=/dump
+DBIN=$DUMP/dropbearmulti
+KEYDIR=$DUMP/dropbear_keys
+PORT=22222
+
+mkdir -p "$KEYDIR" "$DUMP/log"
+
+if [ ! -f "$DBIN" ]; then exit 1; fi
+chmod +x "$DBIN"
+
+# -R: generate any missing host keys (rsa/ed25519) before daemonizing
+"$DBIN" dropbear -R \
+    -r "$KEYDIR/dropbear_rsa_host_key" \
+    -r "$KEYDIR/dropbear_ed25519_host_key" \
+    -p "$PORT"
+
+echo "$(date): dropbear started on port $PORT" >> "$DUMP/log/dropbear_boot.log"
